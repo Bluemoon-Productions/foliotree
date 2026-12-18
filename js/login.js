@@ -1,4 +1,4 @@
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz_qK9QQs_SmCVaSV50zjGAkYzJWT74JV8N-Jwk2cYo1fOUWNmjQRrNzbHiPwV6tyPj/exec';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzdsVgxEyYERQ8t_EptMm-8kka7GLsAdKdEasS6thMaEzKWv3LB_TuP-77GzLqfvxdp/exec';
 
 // Redirect if already logged in
 const session = JSON.parse(localStorage.getItem('ft_session') || 'null');
