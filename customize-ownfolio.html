@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Customize Your Folio — FolioTree</title>
+  <link rel="stylesheet" href="css/customize.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+  <nav class="builder-nav">
+    <a href="index.html" class="nav-logo">🌿 FolioTree</a>
+    <span class="builder-label">Folio Builder</span>
+    <button class="btn-save" id="saveBtn">💾 Save & Publish</button>
+  </nav>
+
+  <div class="builder-layout">
+
+    <!-- SIDEBAR: Section Palette -->
+    <aside class="sidebar">
+      <h3>Add Sections</h3>
+      <p class="sidebar-hint">Click a section to add it to your folio.</p>
+      <div class="section-palette">
+        <button class="palette-item" data-section="identity">👤 Identity</button>
+        <button class="palette-item" data-section="about">📝 About / Bio</button>
+        <button class="palette-item" data-section="contact">📞 Contact</button>
+        <button class="palette-item" data-section="socials">🌐 Social Links</button>
+        <button class="palette-item" data-section="projects">🗂️ Projects & Works</button>
+      </div>
+    </aside>
+
+    <!-- MAIN: Grid Canvas -->
+    <main class="canvas-area">
+      <div class="canvas-hint" id="canvasHint">
+        ← Click sections from the panel to build your folio
+      </div>
+      <div class="folio-grid" id="folioGrid"></div>
+    </main>
+
+  </div>
+
+  <!-- LINK CUSTOMIZER (shown after sections added) -->
+  <div class="link-section" id="linkSection" style="display:none">
+    <div class="link-box">
+      <h3>🔗 Customize Your Folio Link</h3>
+      <p>Your folio will be live at:</p>
+      <div class="link-preview">
+        <span class="base-url">foliotree.app/</span>
+        <input type="text" id="folioSlug" placeholder="yourname" maxlength="40" />
+      </div>
+      <div class="slug-suggestions" id="slugSuggestions"></div>
+      <p class="slug-status" id="slugStatus"></p>
+    </div>
+  </div>
+
+  <!-- SUCCESS MODAL -->
+  <div class="modal-overlay" id="successModal" style="display:none">
+    <div class="modal">
+      <div class="modal-icon">🎉</div>
+      <h2>Your Folio is Live!</h2>
+      <p>Share your unique link with the world:</p>
+      <div class="modal-link" id="modalLink"></div>
+      <button class="btn-copy" id="copyBtn">📋 Copy Link</button>
+      <a href="#" id="viewFolioBtn" class="btn-view" target="_blank">View My Folio →</a>
+      <a href="index.html" class="btn-home">← Back to Home</a>
+    </div>
+  </div>
+
+  <script src="js/customize.js"></script>
+</body>
+</html>
