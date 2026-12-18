@@ -1,45 +1,42 @@
 // ── FolioTree — Google Apps Script Backend ───────────────────────────────────
 // Spreadsheet: https://docs.google.com/spreadsheets/d/1PzG7BOV6OKUvxi-UeYcuSG7ECRozrElzd4xRro9RZ0s
-// Sheets: "PersonalDetails", "SocialAccounts", "Projects", "Slugs"
 
 var SPREADSHEET_ID = '1PzG7BOV6OKUvxi-UeYcuSG7ECRozrElzd4xRro9RZ0s';
-// SENDER_NAME and sendWelcomeEmail() live in WelcomeEmail.gs (same project)
 
-// ── GET ───────────────────────────────────────────────────────────────────────
-// Supports plain JSON and JSONP (?callback=fnName) for file:// compatibility
-// Write actions arrive via ?payload=<JSON> to avoid POST CORS/redirect issues
-function doGet(e) {
-  var callback = e.parameter.callback || null;
-  var result;
+function doPost(e) {
+  try {
+    var data   = JSON.parse(e.postData.contents);
+    var action = data.action;
+    var result;
 
-  if (e.parameter.payload) {
-    var data = JSON.parse(decodeURIComponent(e.parameter.payload));
-    if      (data.action === 'savePortfolio')   result = savePortfolio(data);
-    else if (data.action === 'updatePortfolio') result = updatePortfolio(data);
-    else if (data.action === 'login')           result = loginUser(data);
+    if      (action === 'savePortfolio')   result = savePortfolio(data);
+    else if (action === 'updatePortfolio') result = updatePortfolio(data);
+    else if (action === 'login')           result = loginUser(data);
     else result = { success: false, message: 'Unknown action' };
-  } else {
+
+    return ContentService.createTextOutput(JSON.stringify(result))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ success: false, message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doGet(e) {
+  try {
     var action = e.parameter.action;
+    var result;
+
     if      (action === 'checkSlug')    result = { available: isSlugAvailable(e.parameter.slug) };
     else if (action === 'getPortfolio') result = getPortfolio(e.parameter.slug);
     else result = { error: 'Unknown action' };
-  }
 
-  if (callback) {
-    return ContentService
-      .createTextOutput(callback + '(' + JSON.stringify(result) + ')')
-      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+    return ContentService.createTextOutput(JSON.stringify(result))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ error: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
   }
-  return jsonResponse(result);
-}
-
-// ── POST (fallback) ───────────────────────────────────────────────────────────
-function doPost(e) {
-  var data = JSON.parse(e.postData.contents);
-  if      (data.action === 'savePortfolio')   return jsonResponse(savePortfolio(data));
-  else if (data.action === 'updatePortfolio') return jsonResponse(updatePortfolio(data));
-  else if (data.action === 'login')           return jsonResponse(loginUser(data));
-  return jsonResponse({ success: false, message: 'Unknown action' });
 }
 
 // ── SAVE PORTFOLIO ────────────────────────────────────────────────────────────
@@ -54,7 +51,6 @@ function savePortfolio(d) {
 
   var now      = new Date().toISOString();
   var folioUrl = d.baseUrl + 'folio.html?u=' + slug;
-  var password = slug + '@123';
 
   var pdSheet = getOrCreateSheet(ss, 'PersonalDetails', ['slug','name','passion','profession','email','phone1','phone2','bio','folio_url','created_at']);
   pdSheet.appendRow([slug, d.name||'', d.passion||'', d.profession||'', d.email||'', d.phone1||'', d.phone2||'', d.bio||'', folioUrl, now]);
@@ -66,8 +62,6 @@ function savePortfolio(d) {
   (d.projects || []).forEach(function(p) { prSheet.appendRow([slug, p.title||'', p.desc||'', p.link||'', p.embed||'']); });
 
   slugSheet.appendRow([slug, now]);
-
-  if (d.email) sendWelcomeEmail(d.email, d.name, slug, folioUrl, password);
 
   return { success: true, slug: slug, folioUrl: folioUrl };
 }
@@ -197,10 +191,4 @@ function getOrCreateSheet(ss, name, headers) {
     sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
   }
   return sheet;
-}
-
-function jsonResponse(obj) {
-  return ContentService
-    .createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
 }
