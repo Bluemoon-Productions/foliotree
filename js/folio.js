@@ -1,4 +1,4 @@
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyARslx2uOSHiJMCpl45wxkXAnscSamtIPqGS2VrQkzyX7daBvyll3_vBtAHEkGuszI/exec'; // Replace after deploying gs/Code.gs
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz_qK9QQs_SmCVaSV50zjGAkYzJWT74JV8N-Jwk2cYo1fOUWNmjQRrNzbHiPwV6tyPj/exec';
 
 const SOCIAL_ICONS = {
   Instagram: '📸', YouTube: '▶️', 'Twitter/X': '🐦', LinkedIn: '💼',
@@ -7,6 +7,33 @@ const SOCIAL_ICONS = {
   Website: '🌐', Other: '🔗'
 };
 
+// JSONP-based GAS call — works from file://, http://, https:// with zero CORS issues
+function gasCall(params) {
+  return new Promise((resolve, reject) => {
+    const cbName = '_gc' + Date.now();
+    const script = document.createElement('script');
+    const timer  = setTimeout(() => {
+      delete window[cbName];
+      script.remove();
+      reject(new Error('Request timed out'));
+    }, 15000);
+
+    window[cbName] = (data) => {
+      clearTimeout(timer);
+      delete window[cbName];
+      script.remove();
+      resolve(data);
+    };
+
+    const qs = Object.entries(params)
+      .map(([k, v]) => `${k}=${encodeURIComponent(typeof v === 'object' ? JSON.stringify(v) : v)}`)
+      .join('&');
+    script.src = `${APPS_SCRIPT_URL}?callback=${cbName}&${qs}`;
+    script.onerror = () => { clearTimeout(timer); delete window[cbName]; script.remove(); reject(new Error('Script load failed')); };
+    document.head.appendChild(script);
+  });
+}
+
 async function loadFolio() {
   const slug = new URLSearchParams(window.location.search).get('u');
   if (!slug) return showError('No folio specified.');
@@ -14,33 +41,30 @@ async function loadFolio() {
   document.title = `${slug} — FolioTree`;
 
   try {
-    const res = await fetch(`${APPS_SCRIPT_URL}?action=getPortfolio&slug=${encodeURIComponent(slug)}`);
-    const data = await res.json();
+    const data = await gasCall({ action: 'getPortfolio', slug });
     if (!data || data.error) return showError('Folio not found.');
     renderFolio(data);
-  } catch {
+  } catch (err) {
     showError('Could not load folio. Please try again later.');
   }
 }
 
 function renderFolio(d) {
   const container = document.getElementById('folioContainer');
-  document.title = `${d.name || d.slug} — FolioTree`;
+  document.title  = `${d.name || d.slug} — FolioTree`;
 
   let html = '';
 
-  // Identity
   if (d.name) {
     html += `
       <div class="folio-identity">
         <div class="folio-avatar">🌿</div>
         <div class="folio-name">${esc(d.name)}</div>
-        ${d.passion ? `<div class="folio-passion">${esc(d.passion)}</div>` : ''}
+        ${d.passion    ? `<div class="folio-passion">${esc(d.passion)}</div>`       : ''}
         ${d.profession ? `<div class="folio-profession">${esc(d.profession)}</div>` : ''}
       </div>`;
   }
 
-  // About
   if (d.bio) {
     html += `
       <div class="folio-card">
@@ -49,7 +73,6 @@ function renderFolio(d) {
       </div>`;
   }
 
-  // Contact
   if (d.email || d.phone1 || d.phone2) {
     html += `<div class="folio-card"><div class="card-title">Contact</div><div class="contact-items">`;
     if (d.email)  html += `<div class="contact-item"><span>📧</span><span>${esc(d.email)}</span></div>`;
@@ -58,8 +81,7 @@ function renderFolio(d) {
     html += `</div></div>`;
   }
 
-  // Socials
-  const socials = parseSocials(d.socials);
+  const socials = Array.isArray(d.socials) ? d.socials : [];
   if (socials.length) {
     html += `<div class="folio-card"><div class="card-title">Find Me On</div><div class="social-links">`;
     socials.forEach(s => {
@@ -69,8 +91,7 @@ function renderFolio(d) {
     html += `</div></div>`;
   }
 
-  // Projects
-  const projects = parseProjects(d.projects);
+  const projects = Array.isArray(d.projects) ? d.projects : [];
   if (projects.length) {
     html += `<div class="folio-card"><div class="card-title">Projects & Works</div><div class="projects-grid">`;
     projects.forEach(p => {
@@ -78,7 +99,7 @@ function renderFolio(d) {
       if (p.title) html += `<div class="project-title">${esc(p.title)}</div>`;
       if (p.desc)  html += `<div class="project-desc">${esc(p.desc)}</div>`;
       if (p.link)  html += `<a class="project-link" href="${esc(p.link)}" target="_blank" rel="noopener">🔗 View Project →</a>`;
-      if (p.embed) html += p.embed; // raw embed code
+      if (p.embed) html += p.embed;
       html += `</div>`;
     });
     html += `</div></div>`;
@@ -99,16 +120,6 @@ function showError(msg) {
 function esc(str) {
   if (!str) return '';
   return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
-function parseSocials(raw) {
-  try { return typeof raw === 'string' ? JSON.parse(raw) : (raw || []); }
-  catch { return []; }
-}
-
-function parseProjects(raw) {
-  try { return typeof raw === 'string' ? JSON.parse(raw) : (raw || []); }
-  catch { return []; }
 }
 
 loadFolio();
