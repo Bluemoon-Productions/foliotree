@@ -17,6 +17,18 @@
       <a href="#demos">Demos</a>
       <a href="#reviews">Reviews</a>
       <a href="customize-ownfolio.html" class="btn-nav">Create Folio</a>
+      <!-- shown when logged out -->
+      <a href="login.html" class="btn-login-nav" id="loginNavBtn">Login</a>
+      <!-- shown when logged in -->
+      <div class="profile-menu" id="profileMenu" style="display:none">
+        <button class="profile-icon" id="profileIconBtn" title="My Account">🌿</button>
+        <div class="profile-dropdown" id="profileDropdown">
+          <span class="profile-name" id="profileName"></span>
+          <a href="customize-ownfolio.html">✏️ Edit Folio</a>
+          <a href="#" id="viewFolioNav">👁 View Folio</a>
+          <button class="btn-logout" id="logoutBtn">🚪 Logout</button>
+        </div>
+      </div>
     </div>
   </nav>
 
@@ -140,5 +152,6 @@
   </footer>
 
   <script src="js/main.js"></script>
+  <script src="js/auth.js"></script>
 </body>
 </html>

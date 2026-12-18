@@ -1,5 +1,5 @@
 // ── CONFIG ──────────────────────────────────────────────────────────────────
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwElFx5B6OcKjKn2V7yHp5bA_v1YcBCkK6LwPtk0SG-dAiX3rEWQb3NSX0Eu8FTOQ_b/exec'; // Replace after deploying gs/Code.gs
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyARslx2uOSHiJMCpl45wxkXAnscSamtIPqGS2VrQkzyX7daBvyll3_vBtAHEkGuszI/exec'; // Replace after deploying gs/Code.gs
 const BASE_URL = window.location.origin + '/';
 
 // ── STATE ────────────────────────────────────────────────────────────────────
@@ -235,9 +235,79 @@ function collectData() {
   return data;
 }
 
+// ── EDIT MODE: pre-fill form if user is logged in ────────────────────────────
+(async function initEditMode() {
+  const session = JSON.parse(localStorage.getItem('ft_session') || 'null');
+  if (!session?.slug) return;
+
+  document.getElementById('saveBtn').textContent = '💾 Update & Publish';
+
+  try {
+    const res  = await fetch(`${APPS_SCRIPT_URL}?action=getPortfolio&slug=${encodeURIComponent(session.slug)}`);
+    const data = await res.json();
+    if (data.error) return;
+
+    // Add sections and fill values
+    const sectionMap = [
+      { key: 'identity', check: () => data.name },
+      { key: 'about',    check: () => data.bio },
+      { key: 'contact',  check: () => data.phone1 || data.phone2 },
+      { key: 'socials',  check: () => data.socials?.length },
+      { key: 'projects', check: () => data.projects?.length },
+    ];
+    sectionMap.forEach(({ key, check }) => { if (check()) addSection(key); });
+
+    // Fill identity
+    if (data.name)       document.querySelector('[name="name"]').value       = data.name;
+    if (data.passion)    document.querySelector('[name="passion"]').value    = data.passion;
+    if (data.profession) document.querySelector('[name="profession"]').value = data.profession;
+    if (data.email)      document.querySelector('[name="email"]').value      = data.email;
+    if (data.bio)        document.querySelector('[name="bio"]').value        = data.bio;
+    if (data.phone1)     document.querySelector('[name="phone1"]').value     = data.phone1;
+    if (data.phone2)     document.querySelector('[name="phone2"]').value     = data.phone2;
+
+    // Fill socials
+    const socialList = document.getElementById('socialList');
+    if (socialList && data.socials?.length) {
+      socialList.innerHTML = '';
+      data.socials.forEach(s => {
+        socialList.insertAdjacentHTML('beforeend', socialRowHTML());
+        const rows = socialList.querySelectorAll('.social-row');
+        const last = rows[rows.length - 1];
+        last.querySelector('[name="social_platform"]').value = s.platform;
+        last.querySelector('[name="social_url"]').value      = s.url;
+      });
+    }
+
+    // Fill projects
+    const projList = document.getElementById('projectsList');
+    if (projList && data.projects?.length) {
+      projList.innerHTML = '';
+      data.projects.forEach((p, i) => {
+        projList.insertAdjacentHTML('beforeend', projectItemHTML(i + 100));
+        const items = projList.querySelectorAll('.project-item');
+        const last  = items[items.length - 1];
+        last.querySelector('[name="proj_title"]').value = p.title || '';
+        last.querySelector('[name="proj_desc"]').value  = p.desc  || '';
+        if (p.link)  last.querySelector('[name="proj_link"]').value  = p.link;
+        if (p.embed) last.querySelector('[name="proj_embed"]').value = p.embed;
+      });
+    }
+
+    // Set slug
+    slugInput.value = session.slug;
+    slugInput.readOnly = true;
+    document.getElementById('slugSuggestions').style.display = 'none';
+    slugStatus.textContent = '✅ Your current link';
+    slugStatus.className   = 'slug-status ok';
+  } catch { /* silent fail — user can still edit manually */ }
+})();
+
 // ── SAVE ──────────────────────────────────────────────────────────────────────
 document.getElementById('saveBtn').addEventListener('click', async () => {
-  const data = collectData();
+  const data    = collectData();
+  const session = JSON.parse(localStorage.getItem('ft_session') || 'null');
+  const isEdit  = !!session?.slug;
 
   if (!data.name) { alert('Please add the Identity section and enter your name.'); return; }
   if (!data.slug) { alert('Please set your folio link.'); return; }
@@ -247,22 +317,28 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
   btn.textContent = '⏳ Saving...';
   btn.disabled = true;
 
+  const payload = isEdit
+    ? { action: 'updatePortfolio', password: data.slug + '@123', ...data }
+    : { action: 'savePortfolio', baseUrl: BASE_URL, ...data };
+
   try {
-    const res = await fetch(APPS_SCRIPT_URL, {
-      method: 'POST',
-      body: JSON.stringify({ action: 'savePortfolio', ...data })
-    });
+    const res    = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify(payload) });
     const result = await res.json();
 
     if (result.success) {
+      // Update session folio URL if available
+      if (result.folioUrl && session) {
+        session.folioUrl = result.folioUrl;
+        localStorage.setItem('ft_session', JSON.stringify(session));
+      }
       showSuccess(data.slug);
     } else {
       alert(result.message || 'Save failed. Please try again.');
     }
-  } catch (err) {
+  } catch {
     alert('Network error. Please check your connection and try again.');
   } finally {
-    btn.textContent = '💾 Save & Publish';
+    btn.textContent = isEdit ? '💾 Update & Publish' : '💾 Save & Publish';
     btn.disabled = false;
   }
 });

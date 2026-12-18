@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — FolioTree</title>
+  <link rel="stylesheet" href="css/login.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div class="login-bg">
+    <div class="orb orb1"></div>
+    <div class="orb orb2"></div>
+  </div>
+
+  <div class="login-wrap">
+    <a href="index.html" class="login-logo">🌿 FolioTree</a>
+    <div class="login-card">
+      <h2>Welcome Back</h2>
+      <p class="login-sub">Log in to manage your folio</p>
+
+      <form id="loginForm" autocomplete="off">
+        <div class="field">
+          <label>Username (your folio link)</label>
+          <input type="text" id="loginSlug" placeholder="e.g. yourname" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <div class="pw-wrap">
+            <input type="password" id="loginPassword" placeholder="yourname@123" autocomplete="off" />
+            <button type="button" class="pw-toggle" id="pwToggle">👁</button>
+          </div>
+        </div>
+        <p class="login-error" id="loginError"></p>
+        <button type="submit" class="btn-login" id="loginBtn">Login →</button>
+      </form>
+
+      <p class="login-hint">Don't have a folio yet? <a href="customize-ownfolio.html">Create one free →</a></p>
+    </div>
+  </div>
+
+  <script src="js/login.js"></script>
+</body>
+</html>
