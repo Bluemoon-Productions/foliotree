@@ -6,19 +6,39 @@ var SPREADSHEET_ID = '1PzG7BOV6OKUvxi-UeYcuSG7ECRozrElzd4xRro9RZ0s';
 // SENDER_NAME and sendWelcomeEmail() live in WelcomeEmail.gs (same project)
 
 // ── GET ───────────────────────────────────────────────────────────────────────
+// Supports plain JSON and JSONP (?callback=fnName) for file:// compatibility
+// Write actions arrive via ?payload=<JSON> to avoid POST CORS/redirect issues
 function doGet(e) {
-  var action = e.parameter.action;
-  if (action === 'checkSlug')    return jsonResponse({ available: isSlugAvailable(e.parameter.slug) });
-  if (action === 'getPortfolio') return jsonResponse(getPortfolio(e.parameter.slug));
-  return jsonResponse({ error: 'Unknown action' });
+  var callback = e.parameter.callback || null;
+  var result;
+
+  if (e.parameter.payload) {
+    var data = JSON.parse(decodeURIComponent(e.parameter.payload));
+    if      (data.action === 'savePortfolio')   result = savePortfolio(data);
+    else if (data.action === 'updatePortfolio') result = updatePortfolio(data);
+    else if (data.action === 'login')           result = loginUser(data);
+    else result = { success: false, message: 'Unknown action' };
+  } else {
+    var action = e.parameter.action;
+    if      (action === 'checkSlug')    result = { available: isSlugAvailable(e.parameter.slug) };
+    else if (action === 'getPortfolio') result = getPortfolio(e.parameter.slug);
+    else result = { error: 'Unknown action' };
+  }
+
+  if (callback) {
+    return ContentService
+      .createTextOutput(callback + '(' + JSON.stringify(result) + ')')
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return jsonResponse(result);
 }
 
-// ── POST ──────────────────────────────────────────────────────────────────────
+// ── POST (fallback) ───────────────────────────────────────────────────────────
 function doPost(e) {
   var data = JSON.parse(e.postData.contents);
-  if (data.action === 'savePortfolio')   return jsonResponse(savePortfolio(data));
-  if (data.action === 'updatePortfolio') return jsonResponse(updatePortfolio(data));
-  if (data.action === 'login')           return jsonResponse(loginUser(data));
+  if      (data.action === 'savePortfolio')   return jsonResponse(savePortfolio(data));
+  else if (data.action === 'updatePortfolio') return jsonResponse(updatePortfolio(data));
+  else if (data.action === 'login')           return jsonResponse(loginUser(data));
   return jsonResponse({ success: false, message: 'Unknown action' });
 }
 
@@ -32,26 +52,21 @@ function savePortfolio(d) {
 
   if (!isSlugAvailableInSheet(slugSheet, slug)) return { success: false, message: 'This link is already taken. Please choose another.' };
 
-  var now       = new Date().toISOString();
-  var folioUrl  = d.baseUrl + 'folio.html?u=' + slug;
-  var password  = slug + '@123';
+  var now      = new Date().toISOString();
+  var folioUrl = d.baseUrl + 'folio.html?u=' + slug;
+  var password = slug + '@123';
 
-  // 1. PersonalDetails — includes folio_url
   var pdSheet = getOrCreateSheet(ss, 'PersonalDetails', ['slug','name','passion','profession','email','phone1','phone2','bio','folio_url','created_at']);
   pdSheet.appendRow([slug, d.name||'', d.passion||'', d.profession||'', d.email||'', d.phone1||'', d.phone2||'', d.bio||'', folioUrl, now]);
 
-  // 2. SocialAccounts
   var saSheet = getOrCreateSheet(ss, 'SocialAccounts', ['slug','platform','url']);
   (d.socials || []).forEach(function(s) { saSheet.appendRow([slug, s.platform||'', s.url||'']); });
 
-  // 3. Projects
   var prSheet = getOrCreateSheet(ss, 'Projects', ['slug','title','description','link','embed']);
   (d.projects || []).forEach(function(p) { prSheet.appendRow([slug, p.title||'', p.desc||'', p.link||'', p.embed||'']); });
 
-  // 4. Register slug
   slugSheet.appendRow([slug, now]);
 
-  // 5. Send welcome email
   if (d.email) sendWelcomeEmail(d.email, d.name, slug, folioUrl, password);
 
   return { success: true, slug: slug, folioUrl: folioUrl };
@@ -59,15 +74,13 @@ function savePortfolio(d) {
 
 // ── UPDATE PORTFOLIO ──────────────────────────────────────────────────────────
 function updatePortfolio(d) {
-  var slug     = (d.slug || '').toLowerCase().trim();
-  var password = slug + '@123';
-  if (d.password !== password) return { success: false, message: 'Unauthorized.' };
+  var slug = (d.slug || '').toLowerCase().trim();
+  if (d.password !== slug + '@123') return { success: false, message: 'Unauthorized.' };
 
-  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-
-  // Update PersonalDetails row
+  var ss      = SpreadsheetApp.openById(SPREADSHEET_ID);
   var pdSheet = ss.getSheetByName('PersonalDetails');
   if (!pdSheet) return { success: false, message: 'Sheet not found.' };
+
   var pdData = pdSheet.getDataRange().getValues();
   var rowIdx = -1;
   for (var i = 1; i < pdData.length; i++) {
@@ -75,17 +88,18 @@ function updatePortfolio(d) {
   }
   if (rowIdx === -1) return { success: false, message: 'Folio not found.' };
 
-  var folioUrl = pdData[rowIdx - 1][8]; // preserve existing folio_url
-  pdSheet.getRange(rowIdx, 1, 1, 10).setValues([[slug, d.name||'', d.passion||'', d.profession||'', d.email||'', d.phone1||'', d.phone2||'', d.bio||'', folioUrl, pdData[rowIdx-1][9]]]);
+  var folioUrl = pdData[rowIdx - 1][8];
+  pdSheet.getRange(rowIdx, 1, 1, 10).setValues([[
+    slug, d.name||'', d.passion||'', d.profession||'', d.email||'',
+    d.phone1||'', d.phone2||'', d.bio||'', folioUrl, pdData[rowIdx-1][9]
+  ]]);
 
-  // Replace socials: delete existing rows for slug, re-append
   var saSheet = ss.getSheetByName('SocialAccounts');
   if (saSheet) {
     deleteRowsBySlug(saSheet, slug);
     (d.socials || []).forEach(function(s) { saSheet.appendRow([slug, s.platform||'', s.url||'']); });
   }
 
-  // Replace projects
   var prSheet = ss.getSheetByName('Projects');
   if (prSheet) {
     deleteRowsBySlug(prSheet, slug);
@@ -102,12 +116,10 @@ function loginUser(d) {
   if (!slug || !password) return { success: false, message: 'Slug and password required.' };
   if (password !== slug + '@123') return { success: false, message: 'Invalid username or password.' };
 
-  // Verify slug exists
   var ss    = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Slugs');
   if (!sheet || isSlugAvailableInSheet(sheet, slug)) return { success: false, message: 'Folio not found.' };
 
-  // Return basic profile info
   var portfolio = getPortfolio(slug);
   return { success: true, slug: slug, name: portfolio.name || slug, folioUrl: portfolio.folio_url || '' };
 }
@@ -188,5 +200,7 @@ function getOrCreateSheet(ss, name, headers) {
 }
 
 function jsonResponse(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
 }

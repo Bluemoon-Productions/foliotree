@@ -1,11 +1,42 @@
-// ── CONFIG ──────────────────────────────────────────────────────────────────
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyARslx2uOSHiJMCpl45wxkXAnscSamtIPqGS2VrQkzyX7daBvyll3_vBtAHEkGuszI/exec'; // Replace after deploying gs/Code.gs
+// ── CONFIG ────────────────────────────────────────────────────────────────────
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz_qK9QQs_SmCVaSV50zjGAkYzJWT74JV8N-Jwk2cYo1fOUWNmjQRrNzbHiPwV6tyPj/exec';
 const BASE_URL = window.location.origin + '/';
 
-// ── STATE ────────────────────────────────────────────────────────────────────
+// JSONP-based GAS call — works from file://, http://, and https:// with zero CORS issues
+function gasCall(params) {
+  return new Promise((resolve, reject) => {
+    const cbName = '_gc' + Date.now();
+    const script = document.createElement('script');
+    const timer  = setTimeout(() => {
+      delete window[cbName];
+      script.remove();
+      reject(new Error('Request timed out'));
+    }, 15000);
+
+    window[cbName] = (data) => {
+      clearTimeout(timer);
+      delete window[cbName];
+      script.remove();
+      resolve(data);
+    };
+
+    const qs = Object.entries(params)
+      .map(([k, v]) => `${k}=${encodeURIComponent(typeof v === 'object' ? JSON.stringify(v) : v)}`)
+      .join('&');
+    script.src = `${APPS_SCRIPT_URL}?callback=${cbName}&${qs}`;
+    script.onerror = () => { clearTimeout(timer); delete window[cbName]; script.remove(); reject(new Error('Script load failed')); };
+    document.head.appendChild(script);
+  });
+}
+
+async function gasPost(payload) {
+  return gasCall({ payload: JSON.stringify(payload) });
+}
+
+// ── STATE ─────────────────────────────────────────────────────────────────────
 const addedSections = new Set();
 
-// ── SECTION TEMPLATES ────────────────────────────────────────────────────────
+// ── SECTION TEMPLATES ─────────────────────────────────────────────────────────
 const sectionTemplates = {
   identity: {
     label: '👤 Identity',
@@ -99,7 +130,7 @@ function addProject() {
   document.getElementById('projectsList').insertAdjacentHTML('beforeend', projectItemHTML(++projectCount));
 }
 
-// ── SECTION BUILDER ──────────────────────────────────────────────────────────
+// ── SECTION BUILDER ───────────────────────────────────────────────────────────
 function addSection(type) {
   if (addedSections.has(type)) return;
   addedSections.add(type);
@@ -107,9 +138,9 @@ function addSection(type) {
   const hint = document.getElementById('canvasHint');
   if (hint) hint.style.display = 'none';
 
-  const tpl = sectionTemplates[type];
+  const tpl   = sectionTemplates[type];
   const block = document.createElement('div');
-  block.className = 'folio-section';
+  block.className    = 'folio-section';
   block.dataset.section = type;
   block.innerHTML = `
     <div class="section-header">
@@ -120,8 +151,6 @@ function addSection(type) {
 
   document.getElementById('folioGrid').appendChild(block);
   document.querySelector(`[data-section="${type}"]`).classList.add('added');
-
-  // Show link section once at least one section is added
   document.getElementById('linkSection').style.display = 'block';
 }
 
@@ -135,14 +164,13 @@ function removeSection(type, btn) {
   }
 }
 
-// Palette click handlers
 document.querySelectorAll('.palette-item').forEach(btn => {
   btn.addEventListener('click', () => addSection(btn.dataset.section));
 });
 
 // ── SLUG / LINK ───────────────────────────────────────────────────────────────
-const slugInput = document.getElementById('folioSlug');
-const slugStatus = document.getElementById('slugStatus');
+const slugInput       = document.getElementById('folioSlug');
+const slugStatus      = document.getElementById('slugStatus');
 const slugSuggestions = document.getElementById('slugSuggestions');
 
 function toSlug(str) {
@@ -174,8 +202,7 @@ async function validateSlug(slug) {
   slugStatus.textContent = '⏳ Checking availability...';
   slugStatus.className = 'slug-status';
   try {
-    const res = await fetch(`${APPS_SCRIPT_URL}?action=checkSlug&slug=${encodeURIComponent(slug)}`);
-    const data = await res.json();
+    const data = await gasCall({ action: 'checkSlug', slug });
     if (data.available) {
       slugStatus.textContent = '✅ Available!';
       slugStatus.className = 'slug-status ok';
@@ -191,30 +218,21 @@ async function validateSlug(slug) {
 
 slugInput?.addEventListener('input', () => validateSlug(slugInput.value.trim()));
 
-// Auto-fill slug from name field (live)
 document.getElementById('folioGrid').addEventListener('input', (e) => {
   if (e.target.name === 'name') generateSuggestions(e.target.value.trim());
 });
 
 // ── COLLECT DATA ──────────────────────────────────────────────────────────────
 function collectData() {
-  const data = { slug: slugInput.value.trim() };
-
-  // Identity
-  const nameEl = document.querySelector('[name="name"]');
-  data.name        = nameEl?.value.trim() || '';
-  data.passion     = document.querySelector('[name="passion"]')?.value.trim() || '';
+  const data   = { slug: slugInput.value.trim() };
+  data.name        = document.querySelector('[name="name"]')?.value.trim()       || '';
+  data.passion     = document.querySelector('[name="passion"]')?.value.trim()    || '';
   data.profession  = document.querySelector('[name="profession"]')?.value.trim() || '';
-  data.email       = document.querySelector('[name="email"]')?.value.trim() || '';
+  data.email       = document.querySelector('[name="email"]')?.value.trim()      || '';
+  data.bio         = document.querySelector('[name="bio"]')?.value.trim()        || '';
+  data.phone1      = document.querySelector('[name="phone1"]')?.value.trim()     || '';
+  data.phone2      = document.querySelector('[name="phone2"]')?.value.trim()     || '';
 
-  // About
-  data.bio = document.querySelector('[name="bio"]')?.value.trim() || '';
-
-  // Contact
-  data.phone1 = document.querySelector('[name="phone1"]')?.value.trim() || '';
-  data.phone2 = document.querySelector('[name="phone2"]')?.value.trim() || '';
-
-  // Socials
   data.socials = [];
   document.querySelectorAll('.social-row').forEach(row => {
     const platform = row.querySelector('[name="social_platform"]')?.value;
@@ -222,7 +240,6 @@ function collectData() {
     if (url) data.socials.push({ platform, url });
   });
 
-  // Projects
   data.projects = [];
   document.querySelectorAll('.project-item').forEach(item => {
     const title = item.querySelector('[name="proj_title"]')?.value.trim();
@@ -235,7 +252,7 @@ function collectData() {
   return data;
 }
 
-// ── EDIT MODE: pre-fill form if user is logged in ────────────────────────────
+// ── EDIT MODE: pre-fill if logged in ─────────────────────────────────────────
 (async function initEditMode() {
   const session = JSON.parse(localStorage.getItem('ft_session') || 'null');
   if (!session?.slug) return;
@@ -243,11 +260,9 @@ function collectData() {
   document.getElementById('saveBtn').textContent = '💾 Update & Publish';
 
   try {
-    const res  = await fetch(`${APPS_SCRIPT_URL}?action=getPortfolio&slug=${encodeURIComponent(session.slug)}`);
-    const data = await res.json();
+    const data = await gasCall({ action: 'getPortfolio', slug: session.slug });
     if (data.error) return;
 
-    // Add sections and fill values
     const sectionMap = [
       { key: 'identity', check: () => data.name },
       { key: 'about',    check: () => data.bio },
@@ -257,7 +272,6 @@ function collectData() {
     ];
     sectionMap.forEach(({ key, check }) => { if (check()) addSection(key); });
 
-    // Fill identity
     if (data.name)       document.querySelector('[name="name"]').value       = data.name;
     if (data.passion)    document.querySelector('[name="passion"]').value    = data.passion;
     if (data.profession) document.querySelector('[name="profession"]').value = data.profession;
@@ -266,20 +280,18 @@ function collectData() {
     if (data.phone1)     document.querySelector('[name="phone1"]').value     = data.phone1;
     if (data.phone2)     document.querySelector('[name="phone2"]').value     = data.phone2;
 
-    // Fill socials
     const socialList = document.getElementById('socialList');
     if (socialList && data.socials?.length) {
       socialList.innerHTML = '';
       data.socials.forEach(s => {
         socialList.insertAdjacentHTML('beforeend', socialRowHTML());
-        const rows = socialList.querySelectorAll('.social-row');
-        const last = rows[rows.length - 1];
-        last.querySelector('[name="social_platform"]').value = s.platform;
-        last.querySelector('[name="social_url"]').value      = s.url;
+        const last = socialList.querySelectorAll('.social-row');
+        const row  = last[last.length - 1];
+        row.querySelector('[name="social_platform"]').value = s.platform;
+        row.querySelector('[name="social_url"]').value      = s.url;
       });
     }
 
-    // Fill projects
     const projList = document.getElementById('projectsList');
     if (projList && data.projects?.length) {
       projList.innerHTML = '';
@@ -294,13 +306,12 @@ function collectData() {
       });
     }
 
-    // Set slug
-    slugInput.value = session.slug;
+    slugInput.value    = session.slug;
     slugInput.readOnly = true;
     document.getElementById('slugSuggestions').style.display = 'none';
     slugStatus.textContent = '✅ Your current link';
     slugStatus.className   = 'slug-status ok';
-  } catch { /* silent fail — user can still edit manually */ }
+  } catch { /* silent — user can still edit manually */ }
 })();
 
 // ── SAVE ──────────────────────────────────────────────────────────────────────
@@ -315,18 +326,16 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
 
   const btn = document.getElementById('saveBtn');
   btn.textContent = '⏳ Saving...';
-  btn.disabled = true;
+  btn.disabled    = true;
 
   const payload = isEdit
     ? { action: 'updatePortfolio', password: data.slug + '@123', ...data }
     : { action: 'savePortfolio', baseUrl: BASE_URL, ...data };
 
   try {
-    const res    = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify(payload) });
-    const result = await res.json();
+    const result = await gasPost(payload);
 
     if (result.success) {
-      // Update session folio URL if available
       if (result.folioUrl && session) {
         session.folioUrl = result.folioUrl;
         localStorage.setItem('ft_session', JSON.stringify(session));
@@ -335,18 +344,18 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
     } else {
       alert(result.message || 'Save failed. Please try again.');
     }
-  } catch {
-    alert('Network error. Please check your connection and try again.');
+  } catch (err) {
+    alert('Error: ' + err.message);
   } finally {
     btn.textContent = isEdit ? '💾 Update & Publish' : '💾 Save & Publish';
-    btn.disabled = false;
+    btn.disabled    = false;
   }
 });
 
 function showSuccess(slug) {
   const folioURL = `${BASE_URL}folio.html?u=${slug}`;
-  document.getElementById('modalLink').textContent = folioURL;
-  document.getElementById('viewFolioBtn').href = folioURL;
+  document.getElementById('modalLink').textContent  = folioURL;
+  document.getElementById('viewFolioBtn').href      = folioURL;
   document.getElementById('successModal').style.display = 'flex';
 
   document.getElementById('copyBtn').onclick = () => {
