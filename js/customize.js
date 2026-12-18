@@ -1,36 +1,19 @@
 // ── CONFIG ────────────────────────────────────────────────────────────────────
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz_qK9QQs_SmCVaSV50zjGAkYzJWT74JV8N-Jwk2cYo1fOUWNmjQRrNzbHiPwV6tyPj/exec';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzdsVgxEyYERQ8t_EptMm-8kka7GLsAdKdEasS6thMaEzKWv3LB_TuP-77GzLqfvxdp/exec';
 const BASE_URL = window.location.origin + '/';
 
-// JSONP-based GAS call — works from file://, http://, and https:// with zero CORS issues
-function gasCall(params) {
-  return new Promise((resolve, reject) => {
-    const cbName = '_gc' + Date.now();
-    const script = document.createElement('script');
-    const timer  = setTimeout(() => {
-      delete window[cbName];
-      script.remove();
-      reject(new Error('Request timed out'));
-    }, 15000);
-
-    window[cbName] = (data) => {
-      clearTimeout(timer);
-      delete window[cbName];
-      script.remove();
-      resolve(data);
-    };
-
-    const qs = Object.entries(params)
-      .map(([k, v]) => `${k}=${encodeURIComponent(typeof v === 'object' ? JSON.stringify(v) : v)}`)
-      .join('&');
-    script.src = `${APPS_SCRIPT_URL}?callback=${cbName}&${qs}`;
-    script.onerror = () => { clearTimeout(timer); delete window[cbName]; script.remove(); reject(new Error('Script load failed')); };
-    document.head.appendChild(script);
+async function gasPost(payload) {
+  const res = await fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    body: JSON.stringify(payload)
   });
+  return res.json();
 }
 
-async function gasPost(payload) {
-  return gasCall({ payload: JSON.stringify(payload) });
+async function gasGet(params) {
+  const qs  = new URLSearchParams(params).toString();
+  const res = await fetch(`${APPS_SCRIPT_URL}?${qs}`);
+  return res.json();
 }
 
 // ── STATE ─────────────────────────────────────────────────────────────────────
@@ -140,7 +123,7 @@ function addSection(type) {
 
   const tpl   = sectionTemplates[type];
   const block = document.createElement('div');
-  block.className    = 'folio-section';
+  block.className       = 'folio-section';
   block.dataset.section = type;
   block.innerHTML = `
     <div class="section-header">
@@ -202,7 +185,7 @@ async function validateSlug(slug) {
   slugStatus.textContent = '⏳ Checking availability...';
   slugStatus.className = 'slug-status';
   try {
-    const data = await gasCall({ action: 'checkSlug', slug });
+    const data = await gasGet({ action: 'checkSlug', slug });
     if (data.available) {
       slugStatus.textContent = '✅ Available!';
       slugStatus.className = 'slug-status ok';
@@ -224,14 +207,14 @@ document.getElementById('folioGrid').addEventListener('input', (e) => {
 
 // ── COLLECT DATA ──────────────────────────────────────────────────────────────
 function collectData() {
-  const data   = { slug: slugInput.value.trim() };
-  data.name        = document.querySelector('[name="name"]')?.value.trim()       || '';
-  data.passion     = document.querySelector('[name="passion"]')?.value.trim()    || '';
-  data.profession  = document.querySelector('[name="profession"]')?.value.trim() || '';
-  data.email       = document.querySelector('[name="email"]')?.value.trim()      || '';
-  data.bio         = document.querySelector('[name="bio"]')?.value.trim()        || '';
-  data.phone1      = document.querySelector('[name="phone1"]')?.value.trim()     || '';
-  data.phone2      = document.querySelector('[name="phone2"]')?.value.trim()     || '';
+  const data      = { slug: slugInput.value.trim() };
+  data.name       = document.querySelector('[name="name"]')?.value.trim()       || '';
+  data.passion    = document.querySelector('[name="passion"]')?.value.trim()    || '';
+  data.profession = document.querySelector('[name="profession"]')?.value.trim() || '';
+  data.email      = document.querySelector('[name="email"]')?.value.trim()      || '';
+  data.bio        = document.querySelector('[name="bio"]')?.value.trim()        || '';
+  data.phone1     = document.querySelector('[name="phone1"]')?.value.trim()     || '';
+  data.phone2     = document.querySelector('[name="phone2"]')?.value.trim()     || '';
 
   data.socials = [];
   document.querySelectorAll('.social-row').forEach(row => {
@@ -260,7 +243,7 @@ function collectData() {
   document.getElementById('saveBtn').textContent = '💾 Update & Publish';
 
   try {
-    const data = await gasCall({ action: 'getPortfolio', slug: session.slug });
+    const data = await gasGet({ action: 'getPortfolio', slug: session.slug });
     if (data.error) return;
 
     const sectionMap = [
@@ -285,10 +268,10 @@ function collectData() {
       socialList.innerHTML = '';
       data.socials.forEach(s => {
         socialList.insertAdjacentHTML('beforeend', socialRowHTML());
-        const last = socialList.querySelectorAll('.social-row');
-        const row  = last[last.length - 1];
-        row.querySelector('[name="social_platform"]').value = s.platform;
-        row.querySelector('[name="social_url"]').value      = s.url;
+        const rows = socialList.querySelectorAll('.social-row');
+        const last = rows[rows.length - 1];
+        last.querySelector('[name="social_platform"]').value = s.platform;
+        last.querySelector('[name="social_url"]').value      = s.url;
       });
     }
 
@@ -311,7 +294,7 @@ function collectData() {
     document.getElementById('slugSuggestions').style.display = 'none';
     slugStatus.textContent = '✅ Your current link';
     slugStatus.className   = 'slug-status ok';
-  } catch { /* silent — user can still edit manually */ }
+  } catch { /* silent */ }
 })();
 
 // ── SAVE ──────────────────────────────────────────────────────────────────────
@@ -334,7 +317,6 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
 
   try {
     const result = await gasPost(payload);
-
     if (result.success) {
       if (result.folioUrl && session) {
         session.folioUrl = result.folioUrl;
@@ -354,8 +336,8 @@ document.getElementById('saveBtn').addEventListener('click', async () => {
 
 function showSuccess(slug) {
   const folioURL = `${BASE_URL}folio.html?u=${slug}`;
-  document.getElementById('modalLink').textContent  = folioURL;
-  document.getElementById('viewFolioBtn').href      = folioURL;
+  document.getElementById('modalLink').textContent      = folioURL;
+  document.getElementById('viewFolioBtn').href          = folioURL;
   document.getElementById('successModal').style.display = 'flex';
 
   document.getElementById('copyBtn').onclick = () => {

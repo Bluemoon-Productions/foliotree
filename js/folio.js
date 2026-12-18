@@ -1,4 +1,4 @@
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz_qK9QQs_SmCVaSV50zjGAkYzJWT74JV8N-Jwk2cYo1fOUWNmjQRrNzbHiPwV6tyPj/exec';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzdsVgxEyYERQ8t_EptMm-8kka7GLsAdKdEasS6thMaEzKWv3LB_TuP-77GzLqfvxdp/exec';
 
 const SOCIAL_ICONS = {
   Instagram: '📸', YouTube: '▶️', 'Twitter/X': '🐦', LinkedIn: '💼',
@@ -7,33 +7,6 @@ const SOCIAL_ICONS = {
   Website: '🌐', Other: '🔗'
 };
 
-// JSONP-based GAS call — works from file://, http://, https:// with zero CORS issues
-function gasCall(params) {
-  return new Promise((resolve, reject) => {
-    const cbName = '_gc' + Date.now();
-    const script = document.createElement('script');
-    const timer  = setTimeout(() => {
-      delete window[cbName];
-      script.remove();
-      reject(new Error('Request timed out'));
-    }, 15000);
-
-    window[cbName] = (data) => {
-      clearTimeout(timer);
-      delete window[cbName];
-      script.remove();
-      resolve(data);
-    };
-
-    const qs = Object.entries(params)
-      .map(([k, v]) => `${k}=${encodeURIComponent(typeof v === 'object' ? JSON.stringify(v) : v)}`)
-      .join('&');
-    script.src = `${APPS_SCRIPT_URL}?callback=${cbName}&${qs}`;
-    script.onerror = () => { clearTimeout(timer); delete window[cbName]; script.remove(); reject(new Error('Script load failed')); };
-    document.head.appendChild(script);
-  });
-}
-
 async function loadFolio() {
   const slug = new URLSearchParams(window.location.search).get('u');
   if (!slug) return showError('No folio specified.');
@@ -41,7 +14,8 @@ async function loadFolio() {
   document.title = `${slug} — FolioTree`;
 
   try {
-    const data = await gasCall({ action: 'getPortfolio', slug });
+    const res  = await fetch(`${APPS_SCRIPT_URL}?action=getPortfolio&slug=${encodeURIComponent(slug)}`);
+    const data = await res.json();
     if (!data || data.error) return showError('Folio not found.');
     renderFolio(data);
   } catch (err) {
