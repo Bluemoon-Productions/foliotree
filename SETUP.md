@@ -54,10 +54,10 @@ Follow the prompts. Vercel will detect it as a static site automatically.
 After deploying to Vercel, update the base URL in `js/customize.js`:
 
 ```js
-const BASE_URL = 'https://your-project.vercel.app/';
+const BASE_URL = 'https://bm-foliotree.vercel.app/';
 ```
 
-Replace `your-project.vercel.app` with your actual Vercel domain.
+Replace `https://bm-foliotree.vercel.app/` with your actual Vercel domain.
 
 ---
 
