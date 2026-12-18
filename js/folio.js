@@ -1,4 +1,4 @@
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwElFx5B6OcKjKn2V7yHp5bA_v1YcBCkK6LwPtk0SG-dAiX3rEWQb3NSX0Eu8FTOQ_b/exec'; // Replace after deploying gs/Code.gs
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyARslx2uOSHiJMCpl45wxkXAnscSamtIPqGS2VrQkzyX7daBvyll3_vBtAHEkGuszI/exec'; // Replace after deploying gs/Code.gs
 
 const SOCIAL_ICONS = {
   Instagram: '📸', YouTube: '▶️', 'Twitter/X': '🐦', LinkedIn: '💼',
